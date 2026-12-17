@@ -1,0 +1,38 @@
+function [V_physical, V_all,a,b] = pengrobinson(omega, R, T, Tc, Pc, P)
+%PENGROBINSON Calculate molar-volume roots with the Peng-Robinson EOS.
+% All units must be consistent. For R in L*bar/(mol*K), use pressure
+% in bar and the returned molar volumes will be in L/mol.
+
+% Reduced temperature
+Tr = T/Tc;
+
+% Peng-Robinson parameters
+kappa = 0.37464 + 1.54226*omega - 0.26992*omega^2;
+a_c = 0.45724*R^2*Tc^2/Pc;
+alpha = (1 + kappa*(1 - sqrt(Tr)))^2;
+a = a_c*alpha;
+b = 0.07780*R*Tc/Pc;
+
+% Coefficients of the cubic equation in molar volume V:
+% P*V^3 + (P*b-R*T)*V^2
+% + (a-2*R*T*b-3*P*b^2)*V
+% + (P*b^3+R*T*b^2-a*b) = 0
+coefficients = [P, ...
+    P*b - R*T, ...
+    a - 2*R*T*b - 3*P*b^2, ...
+    P*b^3 + R*T*b^2 - a*b];
+
+% Calculate all mathematical roots
+V_all = roots(coefficients);
+
+% Keep approximately real roots that satisfy V > b
+tolerance = 1e-8;
+V_real = real(V_all(abs(imag(V_all)) < tolerance));
+V_physical = sort(V_real(V_real > b));
+
+% Display results
+fprintf('All mathematical roots (L/mol):\n');
+disp(V_all)
+fprintf('Real physical molar volumes (L/mol):\n');
+disp(V_physical)
+end
