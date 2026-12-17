@@ -1,0 +1,111 @@
+%liquid-water fugacity using Peng-Robinson and Poynting
+
+R = 83.14;       % cm^3*bar/(mol*K)
+Tc = 647.14;     % K
+Pc = 220.64;     % bar
+omega = 0.334;
+Pmax = 100;      % bar
+nPoints = 500;
+
+T100 = 373.15;    % K
+Psat100 = 1.0146; % bar
+T200 = 473.15;    % K
+Psat200 = 15.54;  % bar
+
+% Parts A and B at 100 C
+[P100,fPR100] = prLiquidFugacity(T100,Psat100,Pmax,nPoints, ...
+    R,Tc,Pc,omega);
+[~,fPoy100,fSat100,VLsat100] = poyntingFugacity( ...
+    T100,Psat100,Pmax,nPoints,R,Tc,Pc,omega);
+
+% Part C: repeat Parts A and B at 200 C
+[P200,fPR200] = prLiquidFugacity(T200,Psat200,Pmax,nPoints, ...
+    R,Tc,Pc,omega);
+[~,fPoy200,fSat200,VLsat200] = poyntingFugacity( ...
+    T200,Psat200,Pmax,nPoints,R,Tc,Pc,omega);
+
+% One graph comparing both methods at 100 C
+figure
+plot(P100,fPR100,'b-','LineWidth',2)
+hold on
+plot(P100,fPoy100,'r--','LineWidth',2)
+hold off
+grid on
+xlabel('Pressure, P (bar)')
+ylabel('Liquid fugacity, f^L (bar)')
+legend('Peng-Robinson EOS','Poynting method','Location','best')
+title('Liquid-Water Fugacity at 100 C')
+
+% One graph comparing both methods at 200 C
+figure
+plot(P200,fPR200,'b-','LineWidth',2)
+hold on
+plot(P200,fPoy200,'r--','LineWidth',2)
+hold off
+grid on
+xlabel('Pressure, P (bar)')
+ylabel('Liquid fugacity, f^L (bar)')
+legend('Peng-Robinson EOS','Poynting method','Location','best')
+title('Liquid-Water Fugacity at 200 C')
+
+fprintf('100 C: f_sat = %.6f bar, V_L_sat = %.6f cm^3/mol\n', ...
+    fSat100,VLsat100)
+fprintf('200 C: f_sat = %.6f bar, V_L_sat = %.6f cm^3/mol\n', ...
+    fSat200,VLsat200)
+
+% At saturation, f_sat^L = f_sat^V. Therefore the Poynting method
+% uses the saturated-vapor fugacity from PR as the liquid reference.
+% The liquid is treated as approximately in compressible using V_L_sat.
+% At 200 C the fluid is closer to the critical region, so differences
+% between the full PR result and constant-volume Poynting approximation
+% can become more noticeable.
+
+function [P,fL] = prLiquidFugacity(T,Psat,Pmax,nPoints, ...
+    R,Tc,Pc,omega)
+
+P = linspace(Psat,Pmax,nPoints);
+fL = NaN(size(P));
+
+for ii = 1:numel(P)
+    [Vphysical,~,a,b] = pengrobinson(omega,R,T,Tc,Pc,P(ii));
+
+    if ~isempty(Vphysical)
+        VL = min(Vphysical);
+        Z = P(ii)*VL/(R*T);
+        A = a*P(ii)/(R^2*T^2);
+        B = b*P(ii)/(R*T);
+        fL(ii) = P(ii)*exp(prLnPhi(Z,A,B));
+    end
+end
+end
+
+function [P,fL,fSat,VLsat] = poyntingFugacity( ...
+    T,Psat,Pmax,nPoints,R,Tc,Pc,omega)
+
+P = linspace(Psat,Pmax,nPoints);
+[Vphysical,~,a,b] = pengrobinson(omega,R,T,Tc,Pc,Psat);
+
+if numel(Vphysical) < 2
+    error('Separate liquid and vapor roots were not found at Psat.')
+end
+
+VLsat = min(Vphysical);
+VVsat = max(Vphysical);
+
+% At saturation: f_sat^L = f_sat^V
+ZVsat = Psat*VVsat/(R*T);
+Asat = a*Psat/(R^2*T^2);
+Bsat = b*Psat/(R*T);
+phiVsat = exp(prLnPhi(ZVsat,Asat,Bsat));
+fSat = Psat*phiVsat;
+
+% Constant-liquid-volume Poynting correction
+poyntingFactor = exp(VLsat.*(P-Psat)./(R*T));
+fL = fSat.*poyntingFactor;
+end
+
+function lnPhi = prLnPhi(Z,A,B)
+lnPhi = Z - 1 - log(Z-B) ...
+    - A/(2*sqrt(2)*B) ...
+    * log((Z+(1+sqrt(2))*B)/(Z+(1-sqrt(2))*B));
+end
